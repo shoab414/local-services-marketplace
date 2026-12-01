@@ -1,0 +1,9 @@
+/* Login, registration and vendor-onboarding forms. Shares tokens with style.css. */
+.auth-page-title { font-size: 1.7rem; font-weight: 700; margin-bottom: 4px; }
+.auth-page-sub { color: var(--ink-2); margin-bottom: 22px; }
+.role-switch { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 20px; }
+.role-switch button { background: var(--white); border: 0; padding: 12px; font-family: var(--font); font-weight: 600; cursor: pointer; color: var(--ink-2); }
+.role-switch button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
+.password-hint { font-size: .86rem; color: var(--ink-2); }
+.divider-text { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: .9rem; margin: 20px 0 0; }
+.divider-text::before, .divider-text::after { content: ""; flex: 1; height: 1px; background: var(--line); }

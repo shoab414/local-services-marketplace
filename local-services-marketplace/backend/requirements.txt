@@ -1,0 +1,13 @@
+# Version ranges (not exact pins). Minimums are chosen so every package has a prebuilt
+# wheel for Windows and Python 3.14, so no C compiler is needed.
+fastapi>=0.115.6,<1
+uvicorn[standard]>=0.32.1,<1
+SQLAlchemy>=2.0.44,<2.1
+psycopg[binary]>=3.2.10,<4
+pydantic>=2.12,<3
+pydantic-settings>=2.10,<3
+email-validator>=2.2,<3
+PyJWT>=2.10,<3
+bcrypt>=4.2,<6
+pytest>=8.3,<9
+httpx>=0.28,<1
