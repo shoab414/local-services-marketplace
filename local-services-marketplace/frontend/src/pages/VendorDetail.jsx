@@ -1,13 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, formatRupees } from "../api.js";
-import { catName, useAuth, useLang } from "../context.jsx";
+import { catName, useAuth, useLang, useLoc } from "../context.jsx";
 import CheckoutModal from "../components/CheckoutModal.jsx";
 import { useNavigate } from "react-router-dom";
 
 export default function VendorDetail() {
   const { t, lang } = useLang();
   const { user } = useAuth();
+  const loc = useLoc();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const id = params.get("id");
@@ -98,7 +99,12 @@ export default function VendorDetail() {
       {checkout && pricing && primaryService && (
         <CheckoutModal
           pricing={pricing}
-          scope={{ service_id: primaryService.id, service_name: catName(primaryService, lang), city: primaryArea ? primaryArea.city : "Haldwani", area: primaryArea ? primaryArea.area : null }}
+          scope={{
+            service_id: primaryService.id,
+            service_name: catName(primaryService, lang),
+            city: loc.city || (primaryArea ? primaryArea.city : ""),
+            area: loc.area || (primaryArea ? primaryArea.area : null),
+          }}
           onClose={() => setCheckout(false)}
           onDone={() => { setUnlocked(true); load(); }}
         />

@@ -29,6 +29,12 @@ export default function VendorCard({ vendor, unlocked }) {
         )}
         <div>{vendor.services.map((s) => <span key={s.id} className="chip">{catName(s, lang)}</span>)}</div>
         <div style={{ marginTop: 4 }}>{vendor.areas.map((a) => <span key={a.area} className="chip good">{a.area}</span>)}</div>
+        {vendor.distance_km != null && (
+          <div className="meta mt-2">
+            <span><i className="bi bi-geo-alt" /> {t("vendor.distance", { distance: vendor.distance_km })}</span>
+            {vendor.nearby_landmark && <span>{t("vendor.nearLandmark", { landmark: vendor.nearby_landmark })}</span>}
+          </div>
+        )}
         {vendor.description && <p className="muted mt-2 mb-0" style={{ fontSize: ".97rem" }}>{vendor.description}</p>}
         {!unlocked && <p className="locked-note mt-2 mb-0"><i className="bi bi-lock" /> {t("vendor.locked")}</p>}
         {error && <div className="alert-ss error mt-2 mb-0">{error}</div>}

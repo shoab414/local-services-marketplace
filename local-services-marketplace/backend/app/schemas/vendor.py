@@ -18,12 +18,37 @@ class AreaOut(OrmModel):
     postal_code: str | None = None
 
 
+class GeoLocationIn(BaseModel):
+    city: str = Field(min_length=2, max_length=100)
+    area: str = Field(min_length=2, max_length=120)
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    landmark: str = Field(min_length=2, max_length=160)
+
+    @field_validator("city", "area", "landmark")
+    @classmethod
+    def _trim_location_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Must contain at least 2 non-whitespace characters.")
+        return value
+
+
+class GeoLocationOut(OrmModel):
+    city: str
+    area: str
+    latitude: float
+    longitude: float
+    landmark: str
+
+
 class VendorRegisterRequest(BaseModel):
     business_name: str = Field(min_length=2, max_length=160)
     description: str | None = Field(default=None, max_length=1000)
     experience_years: int | None = Field(default=None, ge=0, le=60)
     service_ids: list[int] = Field(min_length=1, max_length=5)
     areas: list[AreaIn] = Field(min_length=1, max_length=5)
+    location: GeoLocationIn | None = None
 
     @field_validator("service_ids")
     @classmethod
@@ -39,6 +64,7 @@ class VendorUpdateRequest(BaseModel):
     experience_years: int | None = Field(default=None, ge=0, le=60)
     service_ids: list[int] | None = Field(default=None, min_length=1, max_length=5)
     areas: list[AreaIn] | None = Field(default=None, min_length=1, max_length=5)
+    location: GeoLocationIn | None = None
 
 
 class VendorPublic(BaseModel):
@@ -49,6 +75,8 @@ class VendorPublic(BaseModel):
     experience_years: int | None
     services: list[ServiceOut]
     areas: list[AreaOut]
+    distance_km: float | None = None
+    nearby_landmark: str | None = None
 
 
 class VendorOwnerOut(BaseModel):
@@ -61,6 +89,7 @@ class VendorOwnerOut(BaseModel):
     registration_status: str
     services: list[ServiceOut]
     areas: list[AreaOut]
+    location: GeoLocationOut | None = None
     updated_at: datetime | None
 
 

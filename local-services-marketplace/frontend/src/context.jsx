@@ -46,28 +46,85 @@ export const useAuth = () => useContext(AuthCtx);
 const LocCtx = createContext(null);
 
 export function LocationProvider({ children }) {
-  const [state, setState] = useState({ cities: [], city: "Haldwani", area: null, loaded: false, error: null });
+  const [state, setState] = useState({
+    cities: [], city: null, area: null, gps: null, nearestLandmark: null,
+    loaded: false, error: null, geoError: null, locating: false,
+  });
 
   useEffect(() => {
     api("/api/services/locations/list", { auth: false })
       .then((res) => {
-        const city = res.cities.find((c) => c.name === res.default_city) || res.cities[0];
+        const savedCity = localStorage.getItem("ss_city");
+        const city = res.cities.find((c) => c.name === savedCity);
         const saved = localStorage.getItem("ss_area");
-        setState({
+        setState((s) => ({
+          ...s,
           cities: res.cities,
-          city: city ? city.name : res.default_city,
-          area: city ? (city.areas.includes(saved) ? saved : city.areas[0]) : null,
+          city: s.gps ? s.city : (city ? city.name : null),
+          area: s.gps ? s.area : (city && city.areas.includes(saved) ? saved : null),
           loaded: true,
           error: null,
-        });
+        }));
       })
       .catch((e) => setState((s) => ({ ...s, loaded: true, error: e.message })));
   }, []);
 
-  const setArea = (area) => {
+  const setArea = useCallback((area, city) => {
+    const nextCity = city || state.city;
     localStorage.setItem("ss_area", area);
-    setState((s) => ({ ...s, area }));
-  };
-  return <LocCtx.Provider value={{ ...state, setArea }}>{children}</LocCtx.Provider>;
+    localStorage.setItem("ss_city", nextCity);
+    setState((s) => ({
+      ...s, city: nextCity, area, gps: null, nearestLandmark: null, geoError: null, locating: false,
+    }));
+  }, [state.city]);
+
+  const useCurrentLocation = useCallback(() => {
+    if (!navigator.geolocation) {
+      setState((s) => ({ ...s, geoError: "unavailable", locating: false }));
+      const error = new Error("Geolocation is unavailable.");
+      error.name = "GeolocationUnavailable";
+      return Promise.reject(error);
+    }
+
+    setState((s) => ({ ...s, geoError: null, locating: true }));
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          const gps = { latitude: coords.latitude, longitude: coords.longitude };
+          setState((s) => ({
+            ...s, gps, area: null, nearestLandmark: null, geoError: null, locating: false,
+          }));
+          resolve(gps);
+        },
+        () => {
+          setState((s) => ({ ...s, geoError: "failed", locating: false }));
+          reject(new Error("Could not access the current location."));
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+      );
+    });
+  }, []);
+
+  const setGpsResolvedLocation = useCallback((city, area, landmark) => {
+    setState((s) => {
+      if (s.city === city && s.area === area && s.nearestLandmark === landmark) return s;
+      if (city && area) {
+        localStorage.setItem("ss_city", city);
+        localStorage.setItem("ss_area", area);
+      }
+      return {
+        ...s,
+        city: city || s.city,
+        area: area || null,
+        nearestLandmark: landmark || null,
+      };
+    });
+  }, []);
+
+  return (
+    <LocCtx.Provider value={{ ...state, setArea, useCurrentLocation, setGpsResolvedLocation }}>
+      {children}
+    </LocCtx.Provider>
+  );
 }
 export const useLoc = () => useContext(LocCtx);

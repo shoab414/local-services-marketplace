@@ -10,6 +10,7 @@ Scope of this build: local development only. There is no cloud deployment and no
 
 - **Frontend:** React 18 with React Router, built with Vite. Homepage, search, vendor detail, login and sign-up, vendor registration, customer and vendor dashboard, and an admin console.
 - **Backend:** Python FastAPI, SQLAlchemy and PostgreSQL, with JWT authentication, role checks and Pydantic validation.
+- **Nearby search:** Customers can use browser location to find the closest provider area. Providers can add a private GPS pin and a nearby landmark; customers see approximate distance and the provider-entered landmark, not the exact pin.
 - **Tests:** 32 backend tests covering authentication, privacy of contact data, the unlock rules, payment ownership and idempotency, and the admin workflow.
 
 ## Folder layout
@@ -90,6 +91,10 @@ npm run dev
 
 Open http://127.0.0.1:5500. The dev server uses port 5500 because the backend only accepts requests from that address. Bootstrap, Bootstrap Icons and the fonts are bundled by npm, so you only need the internet for the Google Fonts link.
 
+To use GPS search, allow location access in the browser. Providers must add their business pin and landmark in their vendor profile for GPS-based matching; exact provider coordinates are not shown to customers. The app does not send customer coordinates to a third-party geocoding service.
+
+The header location picker and the services-page location filter share the same selection, and customer checkouts use that selected area. The vendor profile can reuse the active GPS fix when you explicitly set its business pin; saved business pins do not change automatically.
+
 To build a production version and serve it on the same port:
 
 ```powershell
@@ -163,7 +168,7 @@ These are listed in the project document and are not decided yet. The code handl
 - **Vendor fee:** whether ₹100 is one-time or recurring. The code treats it as one-time.
 - **Package shortfall:** when fewer than three providers exist, the order is refused before payment. Other options (smaller package, waiting list) need a business decision.
 - **Login identifier:** phone number is used. Email is optional.
-- **First city:** Haldwani is the seeded test city.
+- **Location selection:** No city is preselected. Customers choose a listed city and area or use their current location. The seed script's Haldwani data is demo-only.
 - **Default language:** English on first visit. Users can switch to Hindi, and the choice is remembered in the browser.
 - **Brand name and logo:** SewaSetu is a placeholder.
 

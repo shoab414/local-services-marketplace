@@ -8,8 +8,9 @@ from app.models.admin import Report
 from app.models.service import Service, VendorService
 from app.models.unlock import ContactUnlock
 from app.models.user import User
-from app.models.vendor import Vendor, VendorServiceArea
+from app.models.vendor import Vendor, VendorGeoLocation, VendorServiceArea
 from app.schemas.vendor import (
+    GeoLocationIn,
     VendorContact,
     VendorOwnerOut,
     VendorPublic,
@@ -18,7 +19,7 @@ from app.schemas.vendor import (
 )
 from app.services.catalogue import list_services
 from app.services.presenters import vendor_contact, vendor_owner, vendor_public
-from app.services.vendor_search import is_publicly_eligible, search_vendors
+from app.services.vendor_search import is_publicly_eligible, search_nearby_vendors, search_vendors
 from app.utils.deps import get_current_user, require_customer, require_vendor
 from pydantic import BaseModel, Field
 
@@ -34,6 +35,9 @@ class PagedVendors(BaseModel):
     total: int
     page: int
     page_size: int
+    matched_city: str | None = None
+    matched_area: str | None = None
+    nearest_landmark: str | None = None
 
 
 def _validate_services(db: Session, service_ids: list[int]) -> list[Service]:
@@ -69,6 +73,23 @@ def _load_vendor(db: Session, vendor_id: int) -> Vendor | None:
     return db.get(Vendor, vendor_id)
 
 
+def _apply_location(vendor: Vendor, location: GeoLocationIn | None) -> None:
+    if location is None:
+        vendor.location = None
+        return
+    if not any(
+        area.city.strip().casefold() == location.city.strip().casefold()
+        and area.area.strip().casefold() == location.area.strip().casefold()
+        for area in vendor.service_areas
+    ):
+        raise HTTPException(422, "The GPS location must belong to one of your selected service areas.")
+    if vendor.location is None:
+        vendor.location = VendorGeoLocation(**location.model_dump())
+    else:
+        for field, value in location.model_dump().items():
+            setattr(vendor.location, field, value)
+
+
 @router.post("/register", response_model=VendorOwnerOut, status_code=status.HTTP_201_CREATED)
 def register_vendor(payload: VendorRegisterRequest, user: User = Depends(require_vendor), db: Session = Depends(get_db)):
     if db.scalar(select(Vendor.id).where(Vendor.user_id == user.id)) is not None:
@@ -84,6 +105,7 @@ def register_vendor(payload: VendorRegisterRequest, user: User = Depends(require
     db.add(vendor)
     db.flush()
     _apply_services_and_areas(db, vendor, payload.service_ids, payload.areas)
+    _apply_location(vendor, payload.location)
     try:
         db.commit()
     except IntegrityError:
@@ -119,6 +141,8 @@ def update_my_vendor_profile(payload: VendorUpdateRequest, user: User = Depends(
         data.get("service_ids") if "service_ids" in data else None,
         payload.areas if "areas" in data else None,
     )
+    if "location" in data:
+        _apply_location(vendor, payload.location)
     db.commit()
     db.refresh(vendor)
     return vendor_owner(vendor)
@@ -126,19 +150,37 @@ def update_my_vendor_profile(payload: VendorUpdateRequest, user: User = Depends(
 
 @router.get("", response_model=PagedVendors)
 def search(
-    city: str = Query(min_length=2, max_length=100, description="Required. Location-scoped search."),
+    city: str | None = Query(default=None, min_length=2, max_length=100),
     service_id: int | None = Query(default=None, ge=1),
     area: str | None = Query(default=None, max_length=120),
+    latitude: float | None = Query(default=None, ge=-90, le=90, allow_inf_nan=False),
+    longitude: float | None = Query(default=None, ge=-180, le=180, allow_inf_nan=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
-    vendors, total = search_vendors(db, service_id, city, area, page, page_size)
+    if (latitude is None) != (longitude is None):
+        raise HTTPException(422, "Latitude and longitude must be provided together.")
+
+    matched_city = matched_area = nearest_landmark = None
+    if latitude is not None and longitude is not None:
+        nearby, total, matched_city, matched_area, nearest_landmark = search_nearby_vendors(
+            db, service_id, latitude, longitude, page, page_size
+        )
+        items = [vendor_public(vendor, distance) for vendor, distance in nearby]
+    else:
+        if city is None:
+            raise HTTPException(422, "Provide a city or both GPS coordinates to search.")
+        vendors, total = search_vendors(db, service_id, city, area, page, page_size)
+        items = [vendor_public(v) for v in vendors]
     return PagedVendors(
-        items=[vendor_public(v) for v in vendors],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,
+        matched_city=matched_city,
+        matched_area=matched_area,
+        nearest_landmark=nearest_landmark,
     )
 
 

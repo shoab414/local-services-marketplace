@@ -18,9 +18,25 @@ export default function Header() {
   }, []);
 
   const pickArea = (city, area) => {
-    loc.setArea(area);
+    loc.setArea(area, city);
     setOpen(false);
   };
+
+  const useMyLocation = () => {
+    loc.useCurrentLocation().then(
+      () => {
+        setOpen(false);
+        navigate("/services");
+      },
+      () => {},
+    );
+  };
+
+  const locationLabel = loc.gps
+    ? (loc.nearestLandmark
+      ? t("loc.nearLandmark", { landmark: loc.nearestLandmark })
+      : t("loc.currentLocation"))
+    : (loc.area ? `${loc.city} · ${loc.area}` : loc.city || t("loc.chooseLocation"));
 
   return (
     <header className="site-header">
@@ -31,12 +47,24 @@ export default function Header() {
             <span className="pin"><i className="bi bi-geo-alt-fill" /></span>
             <span>
               <span className="loc-label">{t("loc.label")}</span>
-              <span className="loc-value">{loc.area ? `${loc.city} · ${loc.area}` : loc.city}</span>
+              <span className="loc-value">{locationLabel}</span>
             </span>
             <i className="bi bi-chevron-down" aria-hidden="true" style={{ fontSize: ".8rem" }} />
           </button>
           {open && (
             <div className="loc-menu open" role="menu">
+              <button type="button" role="menuitem" onClick={useMyLocation} disabled={loc.locating}>
+                <i className="bi bi-crosshair me-2" aria-hidden="true" />
+                {loc.locating ? t("loc.locating") : t("loc.useMyLocation")}
+              </button>
+              {loc.geoError && (
+                <p className="px-3 py-2 mb-0 text-danger" role="alert">
+                  {t(loc.geoError === "unavailable" ? "loc.geoUnavailable" : "loc.geoFailed")}
+                </p>
+              )}
+              {loc.gps && loc.nearestLandmark && (
+                <p className="px-3 py-2 mb-0">{t("loc.nearLandmark", { landmark: loc.nearestLandmark })}</p>
+              )}
               {loc.cities.map((city) => (
                 <div key={city.name}>
                   <div className="city-name">{t("loc.city")}: {city.name}</div>

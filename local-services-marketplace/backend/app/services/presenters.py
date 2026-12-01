@@ -9,6 +9,7 @@ from app.schemas.user import UserOut
 from app.schemas.vendor import (
     AdminVendorOut,
     AreaOut,
+    GeoLocationOut,
     VendorContact,
     VendorOwnerOut,
     VendorPublic,
@@ -38,7 +39,7 @@ def user_out(user: User) -> UserOut:
     )
 
 
-def vendor_public(vendor: Vendor) -> VendorPublic:
+def vendor_public(vendor: Vendor, distance_km: float | None = None) -> VendorPublic:
     return VendorPublic(
         id=vendor.id,
         business_name=vendor.business_name,
@@ -46,6 +47,8 @@ def vendor_public(vendor: Vendor) -> VendorPublic:
         experience_years=vendor.experience_years,
         services=[service_out(s) for s in vendor.services],
         areas=[area_out(a) for a in vendor.service_areas],
+        distance_km=distance_km,
+        nearby_landmark=vendor.location.landmark if vendor.location else None,
     )
 
 
@@ -59,6 +62,7 @@ def vendor_owner(vendor: Vendor) -> VendorOwnerOut:
         registration_status=vendor.registration_status,
         services=[service_out(s) for s in vendor.services],
         areas=[area_out(a) for a in vendor.service_areas],
+        location=GeoLocationOut.model_validate(vendor.location) if vendor.location else None,
         updated_at=vendor.updated_at,
     )
 

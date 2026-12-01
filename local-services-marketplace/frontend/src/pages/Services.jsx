@@ -15,7 +15,9 @@ export default function Services() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [services, setServices] = useState([]);
-  const [results, setResults] = useState({ items: [], total: 0, page: 1 });
+  const [results, setResults] = useState({
+    items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null,
+  });
   const [unlockedIds, setUnlockedIds] = useState(new Set());
   const [pricing, setPricing] = useState(null);
   const [checkout, setCheckout] = useState(false);
@@ -26,6 +28,14 @@ export default function Services() {
   const q = (params.get("q") || "").trim();
   const selected = services.find((s) => s.slug === catSlug) || null;
   const noMatch = q && !catSlug;
+
+  useEffect(() => {
+    if (loc.gps) {
+      setResults({
+        items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null,
+      });
+    }
+  }, [loc.gps?.latitude, loc.gps?.longitude]);
 
   useEffect(() => {
     api("/api/services", { auth: false }).then((list) => {
@@ -51,11 +61,18 @@ export default function Services() {
   }, [user]);
 
   const load = useCallback(async (page = 1) => {
-    if (!loc.area) return;
+    if (!loc.gps && !loc.area) return;
     setLoading(true);
     setError("");
     try {
-      const sp = new URLSearchParams({ city: loc.city, area: loc.area, page: String(page), page_size: String(PAGE_SIZE) });
+      const sp = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
+      if (loc.gps) {
+        sp.set("latitude", String(loc.gps.latitude));
+        sp.set("longitude", String(loc.gps.longitude));
+      } else {
+        sp.set("city", loc.city);
+        sp.set("area", loc.area);
+      }
       if (selected) sp.set("service_id", String(selected.id));
       const [data, unlocked] = await Promise.all([api(`/api/vendors?${sp.toString()}`, { auth: false }), loadUnlocked()]);
       setUnlockedIds(unlocked);
@@ -64,13 +81,19 @@ export default function Services() {
         total: data.total,
         page: data.page,
         pageSize: data.page_size,
+        matched_city: page === 1 ? data.matched_city : prev.matched_city,
+        matched_area: page === 1 ? data.matched_area : prev.matched_area,
+        nearest_landmark: page === 1 ? data.nearest_landmark : prev.nearest_landmark,
       }));
+      if (page === 1 && loc.gps) {
+        loc.setGpsResolvedLocation(data.matched_city, data.matched_area, data.nearest_landmark);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
     }
-  }, [loc.area, loc.city, selected, loadUnlocked]);
+  }, [loc.area, loc.city, loc.gps?.latitude, loc.gps?.longitude, loc.setGpsResolvedLocation, selected, loadUnlocked]);
 
   useEffect(() => { load(1); }, [load]);
 
@@ -89,7 +112,10 @@ export default function Services() {
   const onFilter = (e) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    loc.setArea(f.get("area"));
+    const area = f.get("area");
+    if (area && (!loc.gps || area !== loc.area)) {
+      loc.setArea(area);
+    }
     const next = new URLSearchParams();
     if (f.get("cat")) next.set("cat", f.get("cat"));
     setParams(next);
@@ -105,12 +131,15 @@ export default function Services() {
         <h1 style={{ fontSize: "2rem" }}>{t("services.title")}</h1>
         <p>{t("cats.sub")}</p>
       </div>
+      {!loc.gps && !loc.area && (
+        <div className="alert-ss info">{t("services.chooseLocation")}</div>
+      )}
       {noMatch && <div className="alert-ss info">{`"${q}": ${t("search.noMatch")}`}</div>}
       {error && <div className="alert-ss error">{error}</div>}
       <div className="layout-2col">
         <aside className="panel" style={{ position: "sticky", top: 90 }}>
           <h3>{t("services.filters")}</h3>
-          <form className="form-ss" onSubmit={onFilter} key={`${catSlug}-${loc.area}-${lang}`}>
+          <form className="form-ss" onSubmit={onFilter} key={`${catSlug}-${loc.city}-${loc.area}-${lang}`}>
             <div className="field">
               <label htmlFor="filter-cat">{t("services.category")}</label>
               <select id="filter-cat" name="cat" className="form-select" defaultValue={catSlug}>
@@ -121,9 +150,32 @@ export default function Services() {
             <div className="field">
               <label htmlFor="filter-area">{t("services.area")}</label>
               <select id="filter-area" name="area" className="form-select" defaultValue={loc.area || ""}>
-                {loc.cities.flatMap((c) => c.areas).map((a) => <option key={a} value={a}>{a}</option>)}
+                {!loc.area && <option value="" disabled>{t("services.chooseArea")}</option>}
+                {(loc.cities.find((c) => c.name === loc.city)?.areas || []).map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
+              {loc.gps && (
+                <p className="small text-muted mb-0" aria-live="polite">
+                  {results.matched_area || loc.area
+                    ? t("services.gpsArea", {
+                      area: results.matched_area || loc.area,
+                      city: results.matched_city || loc.city,
+                    })
+                    : loading || loc.locating
+                      ? t("services.gpsAreaLoading")
+                      : t("services.gpsAreaUnavailable")}
+                </p>
+              )}
             </div>
+            <button type="button" className="btn-ss btn-ss-ghost w-100" disabled={loc.locating}
+              onClick={() => loc.useCurrentLocation().catch(() => {})}>
+              <i className="bi bi-crosshair me-1" aria-hidden="true" />
+              {loc.locating ? t("loc.locating") : t("loc.useMyLocation")}
+            </button>
+            {loc.geoError && (
+              <p className="text-danger mb-0" role="alert">
+                {t(loc.geoError === "unavailable" ? "loc.geoUnavailable" : "loc.geoFailed")}
+              </p>
+            )}
             <button className="btn-ss btn-ss-primary w-100" type="submit">{t("services.apply")}</button>
           </form>
         </aside>
@@ -139,6 +191,18 @@ export default function Services() {
                 {t("services.unlockBtn", { n, price })}
               </button>
             </div>
+          )}
+          {loc.gps && results.nearest_landmark && (
+            <div className="alert-ss info">
+              {t("services.gpsMatch", {
+                landmark: results.nearest_landmark,
+                area: results.matched_area || loc.area || "",
+                city: results.matched_city || loc.city,
+              })}
+            </div>
+          )}
+          {loc.gps && !loading && results.total === 0 && (
+            <div className="alert-ss info">{t("services.noGpsMatches")}</div>
           )}
           <p className="fw-semibold mb-3">{t("services.count", { n: results.total })}</p>
 
@@ -163,7 +227,12 @@ export default function Services() {
       {checkout && selected && (
         <CheckoutModal
           pricing={pricing}
-          scope={{ service_id: selected.id, service_name: catName(selected, lang), city: loc.city, area: loc.area }}
+          scope={{
+            service_id: selected.id,
+            service_name: catName(selected, lang),
+            city: loc.gps ? (results.matched_city || loc.city) : loc.city,
+            area: loc.gps ? (results.matched_area || loc.area) : loc.area,
+          }}
           onClose={() => setCheckout(false)}
           onDone={() => { setUnlockedIds(new Set()); load(1); }}
         />

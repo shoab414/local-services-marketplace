@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -37,6 +37,9 @@ class Vendor(IdMixin, Base):
     service_areas: Mapped[list["VendorServiceArea"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan"
     )
+    location: Mapped["VendorGeoLocation | None"] = relationship(
+        back_populates="vendor", uselist=False, lazy="selectin", cascade="all, delete-orphan"
+    )
 
     @property
     def services(self):
@@ -51,3 +54,22 @@ class VendorServiceArea(IdMixin, Base):
     city: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     area: Mapped[str] = mapped_column(String(120), nullable=False)
     postal_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
+
+
+class VendorGeoLocation(IdMixin, Base):
+    __tablename__ = "vendor_geo_locations"
+    __table_args__ = (
+        CheckConstraint("latitude >= -90 AND latitude <= 90", name="ck_vendor_geo_latitude"),
+        CheckConstraint("longitude >= -180 AND longitude <= 180", name="ck_vendor_geo_longitude"),
+    )
+
+    vendor_id: Mapped[int] = mapped_column(
+        ForeignKey("vendors.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    area: Mapped[str] = mapped_column(String(120), nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, nullable=False)
+    landmark: Mapped[str] = mapped_column(String(160), nullable=False)
+
+    vendor: Mapped[Vendor] = relationship(back_populates="location")

@@ -27,7 +27,6 @@ def list_locations(db: Session = Depends(get_db)):
     """Cities and areas that have at least one approved vendor. Drives the location picker."""
     from sqlalchemy import select as _select
     from app.models.vendor import Vendor, VendorServiceArea
-    from app.config import get_settings
 
     rows = db.execute(
         _select(VendorServiceArea.city, VendorServiceArea.area)
@@ -39,5 +38,4 @@ def list_locations(db: Session = Depends(get_db)):
     cities: dict[str, list[str]] = {}
     for city, area in rows:
         cities.setdefault(city, []).append(area)
-    default_city = get_settings().default_city
-    return {"default_city": default_city, "cities": [{"name": c, "areas": a} for c, a in cities.items()]}
+    return {"default_city": None, "cities": [{"name": c, "areas": a} for c, a in cities.items()]}
