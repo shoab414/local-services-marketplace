@@ -3,6 +3,20 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, formatRupees } from "../api.js";
 import { catName, useLang } from "../context.jsx";
 
+const SERVICE_ICONS = {
+  plumber: "bi-wrench-adjustable",
+  electrician: "bi-plug-fill",
+  painter: "bi-brush-fill",
+  carpenter: "bi-hammer",
+  mechanic: "bi-car-front-fill",
+  "labour-helper": "bi-person-gear",
+  "cleaning-services": "bi-bucket-fill",
+  "home-services": "bi-house-gear-fill",
+  "ac-appliance-repair": "bi-fan",
+  welding: "bi-fire",
+  "construction-worker": "bi-bricks",
+};
+
 export default function Home() {
   const { t, lang } = useLang();
   const navigate = useNavigate();
@@ -49,7 +63,7 @@ export default function Home() {
           <div className="cat-panel">
             {services.map((s) => (
               <Link key={s.slug} className="cat-tile" to={`/services?cat=${encodeURIComponent(s.slug)}`}>
-                <span className="cat-icon" aria-hidden="true"><i className={`bi ${s.icon}`} /></span>
+                <span className="cat-icon" aria-hidden="true"><i className={`bi ${SERVICE_ICONS[s.slug] || s.icon}`} /></span>
                 <span>
                   <span className="cat-en d-block">{s.name_en}</span>
                   <span className="cat-hi d-block">{s.name_hi}</span>

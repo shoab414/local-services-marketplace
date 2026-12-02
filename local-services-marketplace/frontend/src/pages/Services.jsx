@@ -149,7 +149,7 @@ export default function Services() {
             </div>
             <div className="field">
               <label htmlFor="filter-area">{t("services.area")}</label>
-              <select id="filter-area" name="area" className="form-select" defaultValue={loc.area || ""}>
+              <select id="filter-area" name="area" className="form-select" defaultValue={loc.area || ""} disabled={!loc.city}>
                 {!loc.area && <option value="" disabled>{t("services.chooseArea")}</option>}
                 {(loc.cities.find((c) => c.name === loc.city)?.areas || []).map((a) => <option key={a} value={a}>{a}</option>)}
               </select>

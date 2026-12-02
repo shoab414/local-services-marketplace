@@ -17,8 +17,8 @@ export default function Header() {
     return () => document.removeEventListener("click", close);
   }, []);
 
-  const pickArea = (city, area) => {
-    loc.setArea(area, city);
+  const pickCity = (city) => {
+    loc.setCity(city);
     setOpen(false);
   };
 
@@ -32,10 +32,14 @@ export default function Header() {
     );
   };
 
+  const gpsLocationName = loc.gps
+    ? [
+      loc.area && loc.city ? t("loc.gpsArea", { area: loc.area, city: loc.city }) : null,
+      loc.nearestLandmark ? t("loc.nearLandmark", { landmark: loc.nearestLandmark }) : null,
+    ].filter(Boolean).join(" · ") || t("loc.currentLocation")
+    : null;
   const locationLabel = loc.gps
-    ? (loc.nearestLandmark
-      ? t("loc.nearLandmark", { landmark: loc.nearestLandmark })
-      : t("loc.currentLocation"))
+    ? gpsLocationName
     : (loc.area ? `${loc.city} · ${loc.area}` : loc.city || t("loc.chooseLocation"));
 
   return (
@@ -62,16 +66,14 @@ export default function Header() {
                   {t(loc.geoError === "unavailable" ? "loc.geoUnavailable" : "loc.geoFailed")}
                 </p>
               )}
-              {loc.gps && loc.nearestLandmark && (
-                <p className="px-3 py-2 mb-0">{t("loc.nearLandmark", { landmark: loc.nearestLandmark })}</p>
+              {loc.gps && (
+                <p className="px-3 py-2 mb-0">{gpsLocationName}</p>
               )}
               {loc.cities.map((city) => (
                 <div key={city.name}>
-                  <div className="city-name">{t("loc.city")}: {city.name}</div>
-                  {city.areas.map((area) => (
-                    <button key={area} type="button" role="menuitem" aria-current={area === loc.area}
-                      onClick={() => pickArea(city.name, area)}>{area}</button>
-                  ))}
+                  <button type="button" role="menuitem"
+                    aria-current={!loc.gps && city.name === loc.city}
+                    onClick={() => pickCity(city.name)}>{city.name}</button>
                 </div>
               ))}
             </div>

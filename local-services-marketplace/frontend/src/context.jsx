@@ -78,6 +78,14 @@ export function LocationProvider({ children }) {
     }));
   }, [state.city]);
 
+  const setCity = useCallback((city) => {
+    localStorage.setItem("ss_city", city);
+    localStorage.removeItem("ss_area");
+    setState((s) => ({
+      ...s, city, area: null, gps: null, nearestLandmark: null, geoError: null, locating: false,
+    }));
+  }, []);
+
   const useCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {
       setState((s) => ({ ...s, geoError: "unavailable", locating: false }));
@@ -122,7 +130,7 @@ export function LocationProvider({ children }) {
   }, []);
 
   return (
-    <LocCtx.Provider value={{ ...state, setArea, useCurrentLocation, setGpsResolvedLocation }}>
+    <LocCtx.Provider value={{ ...state, setArea, setCity, useCurrentLocation, setGpsResolvedLocation }}>
       {children}
     </LocCtx.Provider>
   );
