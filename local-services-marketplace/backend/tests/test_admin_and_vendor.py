@@ -11,10 +11,31 @@ def _register_vendor_profile(client, token, slug="welding", area="Kathgodam"):
             "experience_years": 6,
             "service_ids": [service_id(client, slug)],
             "areas": [{"city": "Haldwani", "area": area}],
+            "location": {
+                "city": "Haldwani",
+                "area": area,
+                "latitude": 29.27,
+                "longitude": 79.54,
+                "landmark": "Kathgodam Station",
+            },
         },
     )
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def test_vendor_registration_requires_gps_location(client):
+    vendor = register(client, role="vendor")
+    response = client.post(
+        "/api/vendors/register",
+        headers=auth(vendor["token"]),
+        json={
+            "business_name": "Nearby Plumbing",
+            "service_ids": [service_id(client, "plumber")],
+            "areas": [{"city": "Haldwani", "area": "Kathgodam"}],
+        },
+    )
+    assert response.status_code == 422
 
 
 def test_vendor_registration_starts_pending_and_unpaid(client):
@@ -62,10 +83,17 @@ def test_only_admin_can_change_vendor_status(client):
 
 def test_vendor_can_edit_only_their_own_profile(client):
     vendor = register(client, role="vendor")
-    _register_vendor_profile(client, vendor["token"])
+    profile = _register_vendor_profile(client, vendor["token"])
     r = client.patch("/api/vendors/me", headers=auth(vendor["token"]), json={"description": "Updated description"})
     assert r.status_code == 200
     assert r.json()["description"] == "Updated description"
+    remove_location = client.patch(
+        "/api/vendors/me",
+        headers=auth(vendor["token"]),
+        json={"location": None},
+    )
+    assert remove_location.status_code == 422
+    assert profile["location"] is not None
 
 
 def test_admin_pricing_change_is_applied_to_new_orders(client):

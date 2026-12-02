@@ -46,8 +46,10 @@ export const useAuth = () => useContext(AuthCtx);
 const LocCtx = createContext(null);
 
 export function LocationProvider({ children }) {
+  const { lang } = useLang();
   const [state, setState] = useState({
-    cities: [], city: null, area: null, gps: null, nearestLandmark: null,
+    cities: [], city: null, area: null, gps: null, nearestLandmark: null, osmLandmark: null,
+    landmarkLoading: false, landmarkError: null,
     loaded: false, error: null, geoError: null, locating: false,
   });
 
@@ -74,7 +76,8 @@ export function LocationProvider({ children }) {
     localStorage.setItem("ss_area", area);
     localStorage.setItem("ss_city", nextCity);
     setState((s) => ({
-      ...s, city: nextCity, area, gps: null, nearestLandmark: null, geoError: null, locating: false,
+      ...s, city: nextCity, area, gps: null, nearestLandmark: null, osmLandmark: null,
+      landmarkLoading: false, landmarkError: null, geoError: null, locating: false,
     }));
   }, [state.city]);
 
@@ -82,7 +85,8 @@ export function LocationProvider({ children }) {
     localStorage.setItem("ss_city", city);
     localStorage.removeItem("ss_area");
     setState((s) => ({
-      ...s, city, area: null, gps: null, nearestLandmark: null, geoError: null, locating: false,
+      ...s, city, area: null, gps: null, nearestLandmark: null, osmLandmark: null,
+      landmarkLoading: false, landmarkError: null, geoError: null, locating: false,
     }));
   }, []);
 
@@ -100,9 +104,37 @@ export function LocationProvider({ children }) {
         ({ coords }) => {
           const gps = { latitude: coords.latitude, longitude: coords.longitude };
           setState((s) => ({
-            ...s, gps, area: null, nearestLandmark: null, geoError: null, locating: false,
+            ...s, gps, area: null, nearestLandmark: null, osmLandmark: null,
+            landmarkLoading: true, landmarkError: null, geoError: null, locating: false,
           }));
           resolve(gps);
+          api("/api/services/locations/landmark", {
+            method: "POST",
+            auth: false,
+            body: { ...gps, language: lang },
+          }).then(
+            ({ landmark }) => {
+              setState((s) => {
+                if (s.gps?.latitude !== gps.latitude || s.gps?.longitude !== gps.longitude) return s;
+                return {
+                  ...s,
+                  osmLandmark: landmark || null,
+                  landmarkLoading: false,
+                  landmarkError: landmark ? null : "not_found",
+                };
+              });
+            },
+            (error) => {
+              setState((s) => {
+                if (s.gps?.latitude !== gps.latitude || s.gps?.longitude !== gps.longitude) return s;
+                return {
+                  ...s,
+                  landmarkLoading: false,
+                  landmarkError: "lookup_failed",
+                };
+              });
+            },
+          );
         },
         () => {
           setState((s) => ({ ...s, geoError: "failed", locating: false }));
@@ -111,7 +143,7 @@ export function LocationProvider({ children }) {
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
       );
     });
-  }, []);
+  }, [lang]);
 
   const setGpsResolvedLocation = useCallback((city, area, landmark) => {
     setState((s) => {

@@ -1,12 +1,26 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.schemas.service import ServiceOut
 from app.services.catalogue import list_services
+from app.services.openstreetmap import OpenStreetMapLookupError, find_nearest_landmark
 from app.services.presenters import service_out
 
 router = APIRouter(prefix="/api/services", tags=["services"])
+
+
+class LocationLandmarkIn(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    language: Literal["en", "hi"] = "en"
+
+
+class LocationLandmarkOut(BaseModel):
+    landmark: str | None
 
 
 @router.get("", response_model=list[ServiceOut])
@@ -39,3 +53,16 @@ def list_locations(db: Session = Depends(get_db)):
     for city, area in rows:
         cities.setdefault(city, []).append(area)
     return {"default_city": None, "cities": [{"name": c, "areas": a} for c, a in cities.items()]}
+
+
+@router.post("/locations/landmark", response_model=LocationLandmarkOut)
+def get_location_landmark(payload: LocationLandmarkIn):
+    try:
+        landmark = find_nearest_landmark(
+            payload.latitude,
+            payload.longitude,
+            payload.language,
+        )
+    except OpenStreetMapLookupError as exc:
+        raise HTTPException(status_code=502, detail="openstreetmap_lookup_failed") from exc
+    return LocationLandmarkOut(landmark=landmark)

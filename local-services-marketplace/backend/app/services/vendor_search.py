@@ -8,6 +8,7 @@ from app.models.vendor import Vendor, VendorGeoLocation, VendorServiceArea
 from app.models.service import VendorService
 
 ELIGIBLE_REGISTRATION = ("paid", "waived")
+NEARBY_RADIUS_KM = 10
 
 
 def eligible_filters(service_id: int | None, city: str | None, area: str | None) -> list:
@@ -48,6 +49,49 @@ def search_vendors(
     return list(db.scalars(stmt).unique()), total
 
 
+def search_nearby_area_vendors(
+    db: Session,
+    service_id: int,
+    city: str,
+    area: str,
+    page: int,
+    page_size: int,
+) -> tuple[list[tuple[Vendor, float | None]], int, str | None, str | None, str | None]:
+    """Find service vendors within 10 km of the selected area's mapped location."""
+    city_key = city.strip().lower()
+    area_key = area.strip().lower()
+    target_locations = list(
+        db.scalars(
+            select(VendorGeoLocation)
+            .join(Vendor, Vendor.id == VendorGeoLocation.vendor_id)
+            .where(
+                *eligible_filters(None, city, area),
+                func.lower(VendorGeoLocation.city) == city_key,
+                func.lower(VendorGeoLocation.area) == area_key,
+            )
+        )
+    )
+    if not target_locations:
+        return [], 0, None, None, None
+
+    target_latitude = sum(location.latitude for location in target_locations) / len(target_locations)
+    target_longitude = sum(location.longitude for location in target_locations) / len(target_locations)
+    nearby, total, nearest_vendor = _search_within_radius(
+        db, service_id, target_latitude, target_longitude, page, page_size
+    )
+    if nearest_vendor is None:
+        return [], 0, None, None, None
+
+    nearest_location = nearest_vendor.location
+    return (
+        nearby,
+        total,
+        nearest_location.city,
+        nearest_location.area,
+        nearest_location.landmark,
+    )
+
+
 def _distance_km(latitude: float, longitude: float, other_latitude: float, other_longitude: float) -> float:
     latitude_delta = radians(other_latitude - latitude)
     longitude_delta = radians(other_longitude - longitude)
@@ -65,8 +109,8 @@ def search_nearby_vendors(
     longitude: float,
     page: int,
     page_size: int,
-) -> tuple[list[tuple[Vendor, float | None]], int, str | None, str | None, str | None]:
-    """Resolve GPS to the nearest mapped provider area, then rank its matches by distance."""
+) -> tuple[list[tuple[Vendor, float | None]], int, str | None, str | None, str | None, bool]:
+    """Find vendors within 10 km of GPS and report the matched provider area."""
     location_candidates = list(
         db.execute(
             select(Vendor, VendorGeoLocation)
@@ -75,7 +119,7 @@ def search_nearby_vendors(
         )
     )
     if not location_candidates:
-        return [], 0, None, None, None
+        return [], 0, None, None, None, False
 
     nearest_location = min(
         location_candidates,
@@ -87,38 +131,67 @@ def search_nearby_vendors(
         ),
     )[1]
 
+    nearby, total, nearest_vendor = _search_within_radius(
+        db, service_id, latitude, longitude, page, page_size
+    )
     area_vendors = list(
         db.scalars(
             select(Vendor)
             .where(*eligible_filters(service_id, nearest_location.city, nearest_location.area))
             .order_by(Vendor.id)
         ).unique()
-    )
-    ranked = [
-        (
-            vendor,
-            _distance_km(
-                latitude,
-                longitude,
-                vendor.location.latitude,
-                vendor.location.longitude,
-            )
-            if vendor.location
-            else None,
-        )
+    ) if service_id is not None else []
+    has_in_range_area_vendor = any(
+        vendor.location is not None
+        and _distance_km(
+            latitude,
+            longitude,
+            vendor.location.latitude,
+            vendor.location.longitude,
+        ) <= NEARBY_RADIUS_KM
         for vendor in area_vendors
-    ]
-    ranked.sort(key=lambda result: (result[1] is None, result[1] or 0, result[0].id))
-    start = (page - 1) * page_size
+    )
+    fallback = bool(total and service_id is not None and not has_in_range_area_vendor)
+    if fallback:
+        if nearest_vendor is None or nearest_vendor.location is None:
+            raise RuntimeError("A nearby vendor result is missing its mapped location.")
+        nearest_location = nearest_vendor.location
     return (
-        [
-            (vendor, round(distance, 1) if distance is not None else None)
-            for vendor, distance in ranked[start : start + page_size]
-        ],
-        len(ranked),
+        nearby,
+        total,
         nearest_location.city,
         nearest_location.area,
         nearest_location.landmark,
+        fallback,
+    )
+
+
+def _search_within_radius(
+    db: Session,
+    service_id: int | None,
+    latitude: float,
+    longitude: float,
+    page: int,
+    page_size: int,
+) -> tuple[list[tuple[Vendor, float]], int, Vendor | None]:
+    candidates = list(
+        db.execute(
+            select(Vendor, VendorGeoLocation)
+            .join(VendorGeoLocation)
+            .where(*eligible_filters(service_id, None, None))
+        )
+    )
+    ranked = []
+    for vendor, location in candidates:
+        distance = _distance_km(latitude, longitude, location.latitude, location.longitude)
+        if distance <= NEARBY_RADIUS_KM:
+            ranked.append((vendor, distance))
+    ranked.sort(key=lambda result: (result[1], result[0].id))
+    start = (page - 1) * page_size
+    return (
+        [(vendor, round(distance, 1)) for vendor, distance in ranked[start : start + page_size]],
+        len(ranked),
+        ranked[0][0] if ranked else None,
     )
 
 

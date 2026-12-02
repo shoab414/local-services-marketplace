@@ -7,17 +7,19 @@ def test_public_search_requires_city(client):
     assert client.get("/api/vendors").status_code == 422
 
 
-def _register_geolocated_vendor(client, admin, name, area, latitude, longitude, landmark):
+def _register_geolocated_vendor(
+    client, admin, name, area, latitude, longitude, landmark, service_slug="plumber", city="Haldwani"
+):
     vendor = register(client, role="vendor", name=name)
     profile = client.post(
         "/api/vendors/register",
         headers=auth(vendor["token"]),
         json={
             "business_name": name,
-            "service_ids": [service_id(client, "plumber")],
-            "areas": [{"city": "Haldwani", "area": area}],
+            "service_ids": [service_id(client, service_slug)],
+            "areas": [{"city": city, "area": area}],
             "location": {
-                "city": "Haldwani",
+                "city": city,
                 "area": area,
                 "latitude": latitude,
                 "longitude": longitude,
@@ -100,6 +102,227 @@ def test_gps_search_requires_both_coordinates(client):
     assert response.status_code == 422
 
 
+def test_area_search_falls_back_to_nearest_area_for_selected_service(client):
+    admin = admin_token(client)
+    vendor_ids = []
+    try:
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Central Area Electrician",
+                "Central",
+                29.20,
+                79.48,
+                "Central Market",
+                service_slug="electrician",
+                city="Testville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Riverside Plumber",
+                "Riverside",
+                29.21,
+                79.49,
+                "Riverside Bridge",
+                city="Testville",
+            )
+        )
+
+        response = client.get(
+            "/api/vendors",
+            params={
+                "city": "Testville",
+                "area": "Central",
+                "service_id": service_id(client, "plumber"),
+                "page_size": 50,
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["fallback"] is True
+        assert body["matched_city"] == "Testville"
+        assert body["matched_area"] == "Riverside"
+        assert body["nearest_landmark"] == "Riverside Bridge"
+        assert body["total"] == 1
+        assert body["items"][0]["id"] == vendor_ids[1]
+        assert body["items"][0]["distance_km"] > 0
+    finally:
+        with get_session_factory()() as db:
+            for vendor_id in vendor_ids:
+                vendor = db.get(Vendor, vendor_id)
+                if vendor is not None:
+                    user_id = vendor.user_id
+                    db.delete(vendor)
+                    db.flush()
+                    user = db.get(User, user_id)
+                    if user is not None:
+                        db.delete(user)
+            db.commit()
+
+
+def test_area_and_gps_fallback_only_return_selected_service_within_10_km(client):
+    admin = admin_token(client)
+    vendor_ids = []
+    try:
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Fallback Area Electrician",
+                "Origin",
+                0,
+                0,
+                "Origin Market",
+                service_slug="electrician",
+                city="Radiusville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Nearby Radius Plumber",
+                "Nearby",
+                0.05,
+                0,
+                "Nearby Bridge",
+                city="Radiusville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Out of Range Plumber",
+                "Far",
+                0.1,
+                0,
+                "Far Station",
+                city="Radiusville",
+            )
+        )
+        plumber_id = service_id(client, "plumber")
+
+        area_response = client.get(
+            "/api/vendors",
+            params={"city": "Radiusville", "area": "Origin", "service_id": plumber_id, "page_size": 50},
+        )
+        gps_response = client.get(
+            "/api/vendors",
+            params={"latitude": 0, "longitude": 0, "service_id": plumber_id, "page_size": 50},
+        )
+
+        for response in (area_response, gps_response):
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["fallback"] is True
+            assert body["matched_area"] == "Nearby"
+            assert body["total"] == 1
+            assert body["items"][0]["id"] == vendor_ids[1]
+            assert body["items"][0]["distance_km"] < 10
+    finally:
+        with get_session_factory()() as db:
+            for vendor_id in vendor_ids:
+                vendor = db.get(Vendor, vendor_id)
+                if vendor is not None:
+                    user_id = vendor.user_id
+                    db.delete(vendor)
+                    db.flush()
+                    user = db.get(User, user_id)
+                    if user is not None:
+                        db.delete(user)
+            db.commit()
+
+
+def test_gps_search_enforces_10_km_when_nearest_area_has_service_vendor(client):
+    admin = admin_token(client)
+    vendor_ids = []
+    try:
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Origin Electrician",
+                "Origin",
+                0,
+                0,
+                "Origin Market",
+                service_slug="electrician",
+                city="Radiusville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Out of Range Origin Plumber",
+                "Origin",
+                0.12,
+                0,
+                "Origin Market",
+                city="Radiusville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Nearby Plumber",
+                "Nearby",
+                0.05,
+                0,
+                "Nearby Bridge",
+                city="Radiusville",
+            )
+        )
+        vendor_ids.append(
+            _register_geolocated_vendor(
+                client,
+                admin,
+                "Out of Range Plumber",
+                "Far",
+                0.11,
+                0,
+                "Far Station",
+                city="Radiusville",
+            )
+        )
+
+        response = client.get(
+            "/api/vendors",
+            params={
+                "latitude": 0,
+                "longitude": 0,
+                "service_id": service_id(client, "plumber"),
+                "page_size": 50,
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["fallback"] is True
+        assert body["total"] == 1
+        assert [item["id"] for item in body["items"]] == [vendor_ids[2]]
+        assert body["items"][0]["distance_km"] < 10
+    finally:
+        with get_session_factory()() as db:
+            for vendor_id in vendor_ids:
+                vendor = db.get(Vendor, vendor_id)
+                if vendor is not None:
+                    user_id = vendor.user_id
+                    db.delete(vendor)
+                    db.flush()
+                    user = db.get(User, user_id)
+                    if user is not None:
+                        db.delete(user)
+            db.commit()
+
+
 def test_public_search_returns_only_approved_vendors_for_category_and_area(client):
     r = client.get("/api/vendors", params={"city": "Haldwani", "service_id": service_id(client, "plumber"), "area": "Gaulapar", "page_size": 50})
     assert r.status_code == 200
@@ -139,7 +362,18 @@ def test_unapproved_vendor_is_hidden_from_search(client):
     client.post(
         "/api/vendors/register",
         headers=auth(vendor["token"]),
-        json={"business_name": "Brand New Plumbing", "service_ids": [service_id(client, "plumber")], "areas": [{"city": "Haldwani", "area": "Kathgodam"}]},
+        json={
+            "business_name": "Brand New Plumbing",
+            "service_ids": [service_id(client, "plumber")],
+            "areas": [{"city": "Haldwani", "area": "Kathgodam"}],
+            "location": {
+                "city": "Haldwani",
+                "area": "Kathgodam",
+                "latitude": 29.27,
+                "longitude": 79.54,
+                "landmark": "Kathgodam Station",
+            },
+        },
     )
     r = client.get("/api/vendors", params={"city": "Haldwani", "page_size": 50, "service_id": service_id(client, "plumber")})
     assert "Brand New Plumbing" not in r.text

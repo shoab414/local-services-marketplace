@@ -32,10 +32,17 @@ export default function Header() {
     );
   };
 
+  const gpsLandmark = loc.osmLandmark
+    ? t("loc.osmLandmark", { landmark: loc.osmLandmark })
+    : loc.landmarkLoading
+      ? t("loc.landmarkLoading")
+      : loc.nearestLandmark
+        ? t("loc.nearLandmark", { landmark: loc.nearestLandmark })
+        : null;
   const gpsLocationName = loc.gps
     ? [
       loc.area && loc.city ? t("loc.gpsArea", { area: loc.area, city: loc.city }) : null,
-      loc.nearestLandmark ? t("loc.nearLandmark", { landmark: loc.nearestLandmark }) : null,
+      gpsLandmark,
     ].filter(Boolean).join(" · ") || t("loc.currentLocation")
     : null;
   const locationLabel = loc.gps
@@ -57,6 +64,7 @@ export default function Header() {
           </button>
           {open && (
             <div className="loc-menu open" role="menu">
+              <p className="px-3 py-2 mb-0 small text-muted">{t("loc.osmPrivacy")}</p>
               <button type="button" role="menuitem" onClick={useMyLocation} disabled={loc.locating}>
                 <i className="bi bi-crosshair me-2" aria-hidden="true" />
                 {loc.locating ? t("loc.locating") : t("loc.useMyLocation")}
@@ -66,8 +74,20 @@ export default function Header() {
                   {t(loc.geoError === "unavailable" ? "loc.geoUnavailable" : "loc.geoFailed")}
                 </p>
               )}
+              {loc.landmarkError && (
+                <p className="px-3 py-2 mb-0 text-danger" role="alert">
+                  {t(`loc.landmarkError.${loc.landmarkError}`)}
+                </p>
+              )}
               {loc.gps && (
-                <p className="px-3 py-2 mb-0">{gpsLocationName}</p>
+                <div className="px-3 py-2">
+                  <p className="mb-1">{gpsLocationName}</p>
+                  {loc.osmLandmark && (
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="small">
+                      © OpenStreetMap contributors
+                    </a>
+                  )}
+                </div>
               )}
               {loc.cities.map((city) => (
                 <div key={city.name}>

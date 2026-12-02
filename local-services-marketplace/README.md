@@ -91,7 +91,9 @@ npm run dev
 
 Open http://127.0.0.1:5500. The dev server uses port 5500 because the backend only accepts requests from that address. Bootstrap, Bootstrap Icons and the fonts are bundled by npm, so you only need the internet for the Google Fonts link.
 
-To use GPS search, allow location access in the browser. Providers must add their business pin and landmark in their vendor profile for GPS-based matching; exact provider coordinates are not shown to customers. The app does not send customer coordinates to a third-party geocoding service.
+To use GPS search, allow location access in the browser. A provider must save a business GPS pin and landmark in their vendor profile to appear in nearby results; new registrations require this information, and existing owners without a pin are prompted to add one. Exact provider coordinates are not shown to customers.
+
+When a customer chooses **Use my location**, the app sends their coordinates to the OpenStreetMap Foundation's public Nominatim reverse-geocoding service and displays the nearest mapped place name or address with OpenStreetMap attribution. No Google Cloud account or API key is required. The lookup is user-triggered, cached temporarily in backend memory, and rate-limited to no more than one Nominatim request per second per backend process. Search still works with provider-entered landmarks if the lookup has no result or is unavailable. Nominatim is a community service with limited capacity and variable map coverage; review its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) before public or high-volume deployment. For larger usage, use a hosted provider or maintain your own Nominatim instance.
 
 The header location picker and the services-page location filter share the same selection, and customer checkouts use that selected area. The vendor profile can reuse the active GPS fix when you explicitly set its business pin; saved business pins do not change automatically.
 

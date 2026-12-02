@@ -48,7 +48,7 @@ class VendorRegisterRequest(BaseModel):
     experience_years: int | None = Field(default=None, ge=0, le=60)
     service_ids: list[int] = Field(min_length=1, max_length=5)
     areas: list[AreaIn] = Field(min_length=1, max_length=5)
-    location: GeoLocationIn | None = None
+    location: GeoLocationIn
 
     @field_validator("service_ids")
     @classmethod

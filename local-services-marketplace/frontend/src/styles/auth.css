@@ -5,5 +5,15 @@
 .role-switch button { background: var(--white); border: 0; padding: 12px; font-family: var(--font); font-weight: 600; cursor: pointer; color: var(--ink-2); }
 .role-switch button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
 .password-hint { font-size: .86rem; color: var(--ink-2); }
+.password-input-wrap { position: relative; }
+.password-input-wrap .form-control { padding-right: 3rem; }
+.password-toggle {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  width: 38px; height: 38px; display: grid; place-items: center;
+  border: 0; border-radius: var(--radius); background: transparent;
+  color: var(--ink-2); cursor: pointer;
+}
+.password-toggle:hover { color: var(--ink); }
+.password-toggle:focus-visible { outline: 2px solid var(--pine); outline-offset: 1px; }
 .divider-text { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: .9rem; margin: 20px 0 0; }
 .divider-text::before, .divider-text::after { content: ""; flex: 1; height: 1px; background: var(--line); }

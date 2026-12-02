@@ -16,7 +16,7 @@ export default function Services() {
   const [params, setParams] = useSearchParams();
   const [services, setServices] = useState([]);
   const [results, setResults] = useState({
-    items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null,
+    items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null, fallback: false,
   });
   const [unlockedIds, setUnlockedIds] = useState(new Set());
   const [pricing, setPricing] = useState(null);
@@ -32,7 +32,7 @@ export default function Services() {
   useEffect(() => {
     if (loc.gps) {
       setResults({
-        items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null,
+        items: [], total: 0, page: 1, matched_city: null, matched_area: null, nearest_landmark: null, fallback: false,
       });
     }
   }, [loc.gps?.latitude, loc.gps?.longitude]);
@@ -84,6 +84,7 @@ export default function Services() {
         matched_city: page === 1 ? data.matched_city : prev.matched_city,
         matched_area: page === 1 ? data.matched_area : prev.matched_area,
         nearest_landmark: page === 1 ? data.nearest_landmark : prev.nearest_landmark,
+        fallback: page === 1 ? data.fallback : prev.fallback,
       }));
       if (page === 1 && loc.gps) {
         loc.setGpsResolvedLocation(data.matched_city, data.matched_area, data.nearest_landmark);
@@ -166,11 +167,24 @@ export default function Services() {
                 </p>
               )}
             </div>
+            <p className="small text-muted mb-2">{t("loc.osmPrivacy")}</p>
             <button type="button" className="btn-ss btn-ss-ghost w-100" disabled={loc.locating}
               onClick={() => loc.useCurrentLocation().catch(() => {})}>
               <i className="bi bi-crosshair me-1" aria-hidden="true" />
               {loc.locating ? t("loc.locating") : t("loc.useMyLocation")}
             </button>
+            {loc.landmarkError && (
+              <p className="small text-danger mb-0" role="alert">
+                {t(`loc.landmarkError.${loc.landmarkError}`)}
+              </p>
+            )}
+            {loc.osmLandmark && (
+              <p className="small mb-0">
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                  © OpenStreetMap contributors
+                </a>
+              </p>
+            )}
             {loc.geoError && (
               <p className="text-danger mb-0" role="alert">
                 {t(loc.geoError === "unavailable" ? "loc.geoUnavailable" : "loc.geoFailed")}
@@ -192,7 +206,7 @@ export default function Services() {
               </button>
             </div>
           )}
-          {loc.gps && results.nearest_landmark && (
+          {loc.gps && !results.fallback && results.nearest_landmark && (
             <div className="alert-ss info">
               {t("services.gpsMatch", {
                 landmark: results.nearest_landmark,
@@ -200,6 +214,25 @@ export default function Services() {
                 city: results.matched_city || loc.city,
               })}
             </div>
+          )}
+          {results.fallback && (
+            <>
+              <div className="alert-ss info">
+                {t("services.nearbyFallback", {
+                  nearbyArea: results.matched_area,
+                  city: results.matched_city || loc.city,
+                  landmark: results.nearest_landmark,
+                })}
+              </div>
+              {results.items[0] && (
+                <div className="alert-ss ok" role="status">
+                  {t("services.nearestVendor", {
+                    name: results.items[0].business_name,
+                    distance: results.items[0].distance_km,
+                  })}
+                </div>
+              )}
+            </>
           )}
           {loc.gps && !loading && results.total === 0 && (
             <div className="alert-ss info">{t("services.noGpsMatches")}</div>
@@ -230,8 +263,8 @@ export default function Services() {
           scope={{
             service_id: selected.id,
             service_name: catName(selected, lang),
-            city: loc.gps ? (results.matched_city || loc.city) : loc.city,
-            area: loc.gps ? (results.matched_area || loc.area) : loc.area,
+            city: (loc.gps || results.fallback) ? (results.matched_city || loc.city) : loc.city,
+            area: (loc.gps || results.fallback) ? (results.matched_area || loc.area) : loc.area,
           }}
           onClose={() => setCheckout(false)}
           onDone={() => { setUnlockedIds(new Set()); load(1); }}

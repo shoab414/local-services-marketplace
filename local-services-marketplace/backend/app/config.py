@@ -17,7 +17,6 @@ class Settings(BaseSettings):
     app_name: str = "SewaSetu"
 
     database_url: str = "postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/local_services_db"
-
     jwt_secret_key: str = "dev-only-insecure-secret-change-me-1234567890"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30

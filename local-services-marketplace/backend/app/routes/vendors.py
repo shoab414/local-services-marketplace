@@ -19,7 +19,12 @@ from app.schemas.vendor import (
 )
 from app.services.catalogue import list_services
 from app.services.presenters import vendor_contact, vendor_owner, vendor_public
-from app.services.vendor_search import is_publicly_eligible, search_nearby_vendors, search_vendors
+from app.services.vendor_search import (
+    is_publicly_eligible,
+    search_nearby_area_vendors,
+    search_nearby_vendors,
+    search_vendors,
+)
 from app.utils.deps import get_current_user, require_customer, require_vendor
 from pydantic import BaseModel, Field
 
@@ -38,6 +43,7 @@ class PagedVendors(BaseModel):
     matched_city: str | None = None
     matched_area: str | None = None
     nearest_landmark: str | None = None
+    fallback: bool = False
 
 
 def _validate_services(db: Session, service_ids: list[int]) -> list[Service]:
@@ -73,16 +79,17 @@ def _load_vendor(db: Session, vendor_id: int) -> Vendor | None:
     return db.get(Vendor, vendor_id)
 
 
-def _apply_location(vendor: Vendor, location: GeoLocationIn | None) -> None:
-    if location is None:
-        vendor.location = None
-        return
+def _validate_location_area(vendor: Vendor, city: str, area_name: str) -> None:
     if not any(
-        area.city.strip().casefold() == location.city.strip().casefold()
-        and area.area.strip().casefold() == location.area.strip().casefold()
+        area.city.strip().casefold() == city.strip().casefold()
+        and area.area.strip().casefold() == area_name.strip().casefold()
         for area in vendor.service_areas
     ):
         raise HTTPException(422, "The GPS location must belong to one of your selected service areas.")
+
+
+def _apply_location(vendor: Vendor, location: GeoLocationIn) -> None:
+    _validate_location_area(vendor, location.city, location.area)
     if vendor.location is None:
         vendor.location = VendorGeoLocation(**location.model_dump())
     else:
@@ -142,7 +149,12 @@ def update_my_vendor_profile(payload: VendorUpdateRequest, user: User = Depends(
         payload.areas if "areas" in data else None,
     )
     if "location" in data:
+        if payload.location is None:
+            raise HTTPException(422, "A business GPS location is required for nearby search.")
         _apply_location(vendor, payload.location)
+    if vendor.location is None:
+        raise HTTPException(422, "Add a business GPS location to make your profile available in nearby search.")
+    _validate_location_area(vendor, vendor.location.city, vendor.location.area)
     db.commit()
     db.refresh(vendor)
     return vendor_owner(vendor)
@@ -163,8 +175,9 @@ def search(
         raise HTTPException(422, "Latitude and longitude must be provided together.")
 
     matched_city = matched_area = nearest_landmark = None
+    fallback = False
     if latitude is not None and longitude is not None:
-        nearby, total, matched_city, matched_area, nearest_landmark = search_nearby_vendors(
+        nearby, total, matched_city, matched_area, nearest_landmark, fallback = search_nearby_vendors(
             db, service_id, latitude, longitude, page, page_size
         )
         items = [vendor_public(vendor, distance) for vendor, distance in nearby]
@@ -172,7 +185,14 @@ def search(
         if city is None:
             raise HTTPException(422, "Provide a city or both GPS coordinates to search.")
         vendors, total = search_vendors(db, service_id, city, area, page, page_size)
-        items = [vendor_public(v) for v in vendors]
+        if total == 0 and service_id is not None and area:
+            nearby, total, matched_city, matched_area, nearest_landmark = search_nearby_area_vendors(
+                db, service_id, city, area, page, page_size
+            )
+            fallback = total > 0
+            items = [vendor_public(vendor, distance) for vendor, distance in nearby]
+        else:
+            items = [vendor_public(v) for v in vendors]
     return PagedVendors(
         items=items,
         total=total,
@@ -181,6 +201,7 @@ def search(
         matched_city=matched_city,
         matched_area=matched_area,
         nearest_landmark=nearest_landmark,
+        fallback=fallback,
     )
 
 

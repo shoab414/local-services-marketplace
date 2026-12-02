@@ -68,8 +68,7 @@ function Form() {
   const save = async (e) => {
     e.preventDefault();
     if (form.service_ids.length === 0 || form.areas.length === 0) return setAlert({ kind: "error", msg: t("err.required") });
-    const hasLocation = form.latitude !== "" || form.longitude !== "" || form.landmark.trim() !== "";
-    if (hasLocation && (!form.latitude || !form.longitude || !form.landmark.trim() || !form.areas.includes(form.locationArea))) {
+    if (!form.latitude || !form.longitude || !form.landmark.trim() || !form.areas.includes(form.locationArea)) {
       return setAlert({ kind: "error", msg: t("vr.locationRequired") });
     }
     setBusy(true);
@@ -79,13 +78,13 @@ function Form() {
       experience_years: form.experience_years === "" ? null : Number(form.experience_years),
       service_ids: form.service_ids,
       areas: form.areas.map((area) => ({ city: profile ? form.serviceCity : loc.city, area })),
-      location: hasLocation ? {
+      location: {
         city: profile ? form.serviceCity : loc.city,
         area: form.locationArea,
         latitude: Number(form.latitude),
         longitude: Number(form.longitude),
         landmark: form.landmark.trim(),
-      } : null,
+      },
     };
     try {
       const saved = profile
@@ -124,6 +123,9 @@ function Form() {
       <h1 style={{ fontSize: "2rem" }}>{t("vr.title")}</h1>
       <p className="muted">{t("vr.sub")}</p>
       {alert && <div className={`alert-ss ${alert.kind}`}>{alert.msg}</div>}
+      {profile && !profile.location && (
+        <div className="alert-ss info">{t("vr.locationPrompt")}</div>
+      )}
 
       {profile && (
         <div className="panel mb-3">
@@ -201,12 +203,6 @@ function Form() {
             <input id="vr-landmark" className="form-control" maxLength={160} value={form.landmark}
               onChange={(e) => setForm({ ...form, landmark: e.target.value })} />
           </div>
-          {form.latitude !== "" && form.longitude !== "" && (
-            <button type="button" className="btn-ss btn-ss-ghost btn-ss-sm"
-              onClick={() => setForm({ ...form, latitude: "", longitude: "", landmark: "" })}>
-              {t("vr.clearLocation")}
-            </button>
-          )}
         </div>
         <button type="submit" className="btn-ss btn-ss-primary" disabled={busy}>{t("vr.submit")}</button>
       </form>

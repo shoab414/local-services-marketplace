@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, useLang } from "../context.jsx";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 export default function Login() {
   const { t } = useLang();
@@ -46,8 +47,13 @@ export default function Login() {
           </div>
           <div className="field">
             <label htmlFor="login-password">{t("auth.password")}</label>
-            <input id="login-password" type="password" className="form-control" autoComplete="current-password" required
-              value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput
+              id="login-password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
           <button type="submit" className="btn-ss btn-ss-primary w-100" disabled={busy}>{t("auth.login.btn")}</button>
         </form>

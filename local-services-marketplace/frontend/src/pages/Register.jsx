@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth, useLang } from "../context.jsx";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 export default function Register() {
   const { t } = useLang();
@@ -64,12 +65,26 @@ export default function Register() {
           </div>
           <div className="field">
             <label htmlFor="reg-password">{t("auth.password")}</label>
-            <input id="reg-password" type="password" className="form-control" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} />
+            <PasswordInput
+              id="reg-password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={form.password}
+              onChange={set("password")}
+            />
             <div className="field-help">{t("auth.password.help")}</div>
           </div>
           <div className="field">
             <label htmlFor="reg-confirm">{t("auth.confirm")}</label>
-            <input id="reg-confirm" type="password" className="form-control" required minLength={8} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} />
+            <PasswordInput
+              id="reg-confirm"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={form.confirm}
+              onChange={set("confirm")}
+            />
           </div>
           <button type="submit" className="btn-ss btn-ss-primary w-100" disabled={busy}>{t("auth.register.btn")}</button>
         </form>
